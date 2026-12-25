@@ -11,7 +11,7 @@ insurers, law firms and government contractors.
 
 | Capability | Details |
 |---|---|
-| **Read** | PDF, Word (.docx), text, Markdown, CSV, and images (PNG, JPG, WebP, GIF). Scanned PDFs and images are read by Claude's vision. |
+| **Read** | PDF, Word (.docx), text, Markdown, CSV, and scans or photos (PNG, JPG, TIFF, BMP, WebP, GIF, image-only PDFs), which are read with free local OCR (Tesseract). |
 | **Classify** | Invoice, receipt, purchase order, contract, bank statement, insurance claim, or other, with a confidence score. |
 | **Extract** | Typed fields per document type: amounts, dates, parties, references and invoice line items. Each field gets a confidence score. |
 | **Validate** | Missing required fields; subtotal + tax = total; line-item math; opening + credits − debits = closing balance; date logic (due before issue, expired or expiring contracts, future incidents, late claims); auto-renewal and missing signature or governing-law warnings; duplicate detection (same file, or same invoice/claim/PO number). |
@@ -21,6 +21,11 @@ insurers, law firms and government contractors.
 | **Export** | Per-document JSON or CSV, and a CSV of the whole document list. |
 | **Audit** | Upload, processing, every field change (before and after values), approvals, rejections and rule changes. |
 
+## Costs nothing to run
+
+DocuMind needs no paid service. The default engine and the OCR both run on your own machine or server.
+The Claude engine is an optional extra for teams that want it.
+
 ## Quick start
 
 Needs Python 3.10 or later.
@@ -29,24 +34,60 @@ Needs Python 3.10 or later.
 python -m venv .venv
 .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python scripts/make_samples.py    # optional: realistic sample documents in ./samples (needs fpdf2: pip install -r requirements-dev.txt)
 python run.py                     # http://127.0.0.1:8000
 ```
 
-Open http://127.0.0.1:8000 and drop the files from `samples/` onto the Upload page.
+Open http://127.0.0.1:8000, go to Upload and click **Try with sample documents**, or drop in your own files.
 The API is documented interactively at http://127.0.0.1:8000/docs.
+
+### Reading scans and photos (free OCR)
+
+Install the free Tesseract program once:
+
+- Windows: `winget install UB-Mannheim.TesseractOCR` (or the installer from https://github.com/UB-Mannheim/tesseract/wiki)
+- macOS: `brew install tesseract`
+- Debian/Ubuntu: `sudo apt-get install tesseract-ocr`
+
+Restart DocuMind. The sidebar should then show **OCR: on**. If Tesseract is installed somewhere unusual,
+set `TESSERACT_CMD` to the full path of the `tesseract` program. Without Tesseract, scans are sent to the
+manual-review queue with a note explaining why.
+
+## Deploy for free (Render)
+
+The repository includes a `Dockerfile` (with Tesseract built in) and a `render.yaml` blueprint for
+Render's free tier.
+
+1. Put the code on GitHub: create an empty repository at https://github.com/new, then run
+   `git remote add origin https://github.com/<you>/<repo>.git` and `git push -u origin HEAD:main`.
+2. Sign up at https://render.com with your GitHub account (no card needed for the free tier).
+3. In Render choose **New → Blueprint**, pick the repository, and click **Apply**. The first build takes a few minutes.
+4. Open the URL Render gives you (`https://documind-ai-xxxx.onrender.com`).
+5. The blueprint protects the API with a random key. Find `DOCUMIND_API_KEY` under the service's
+   **Environment** tab; the web app asks for it on first visit. To make the demo open to anyone with the link,
+   delete that variable.
+
+Free-tier limits you should know about:
+
+- **Data is temporary.** Render's free disk is wiped whenever the service restarts, redeploys or goes to sleep,
+  so uploaded documents and edits disappear. The app shows a banner saying so. Use it for demos, not real records.
+- **It sleeps.** After 15 minutes without visitors it spins down; the next visit takes about a minute to wake it.
+- **It's slow at OCR.** The free instance has 0.1 CPU: text documents take a second or two, scanned pages around 30 seconds each.
+- 750 free instance hours a month, which is enough for one service running all month.
+
+The same image runs anywhere that runs Docker: `docker build -t documind . && docker run -p 8000:8000 documind`.
 
 ## AI engines
 
 DocuMind has two engines behind one interface:
 
-- **Claude** (`claude-opus-5-5`) is used automatically when Anthropic credentials are available.
+- **Claude** (`claude-opus-5-5`, optional and paid; install with `pip install -r requirements-claude.txt`)
+  is used automatically when Anthropic credentials are available.
   It classifies in one call and extracts in a second, both with strict JSON-schema structured outputs.
   Documents with no text layer (scans, photos) are sent to Claude as PDF or image blocks.
   Server-side refusal fallback is turned on. If a Claude call fails, the document is processed by
   the rule engine instead, and the document page says so.
-- **Offline rule engine** is used when no credentials are set. It is deterministic, needs no network, and
-  handles cleanly laid-out digital documents well. It cannot read scans or images.
+- **Offline rule engine** (free, the default) is used when no credentials are set. It is deterministic, needs no
+  network, and handles clearly laid-out documents well. Scans and photos are first turned into text with Tesseract OCR.
 
 To use Claude, either set `ANTHROPIC_API_KEY` before starting the server (picked up automatically), or sign in
 with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The sidebar shows which engine is active.
@@ -61,6 +102,12 @@ with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The si
 | `DOCUMIND_DATA_DIR` | `./data` | SQLite database and stored uploads |
 | `DOCUMIND_API_KEY` | *(unset)* | If set, every `/api` route except `/api/health` requires header `X-API-Key`. The web app prompts for it. |
 | `DOCUMIND_MAX_UPLOAD_MB` | `25` | Per-file upload limit |
+| `DOCUMIND_OCR` | `on` | Set to `off` to disable OCR |
+| `DOCUMIND_OCR_MAX_PAGES` | `20` | Most pages OCR'd per document |
+| `TESSERACT_CMD` | *(auto)* | Path to the `tesseract` program if it isn't found automatically |
+| `DOCUMIND_EPHEMERAL` | *(unset)* | `true` shows a "data is temporary" banner (set by `render.yaml`) |
+| `DOCUMIND_SAMPLES_DIR` | `./samples` | Documents loaded by **Try with sample documents** |
+| `PORT`, `HOST` | `8000`, `127.0.0.1` | Server address (`run.py`) |
 
 ## API overview
 
@@ -95,6 +142,8 @@ python -m pytest
 
 - `test_rule_engine.py`: classification and extraction on every sample document, plus date and amount parsing.
 - `test_validation_routing.py`: business rules, rule operators, routing priority, comparison and PO matching.
+- `test_ocr.py`: scan handling with and without OCR, OCR failures, and real Tesseract extraction of a scanned
+  invoice image and an image-only claim PDF (these two run where Tesseract is installed, e.g. in the Docker image).
 - `test_claude_engine.py`: Claude request shape, structured-output schemas, scanned-PDF handling, refusals, and
   fallback to the rule engine. Uses a fake client, so no network or key is needed.
 - `test_api_e2e.py`: the full HTTP workflow: batch upload → classify → validate → route → edit →
@@ -114,7 +163,10 @@ documind/
   compare.py         field/text diff and invoice ↔ PO matching
   db.py              SQLite persistence and audit log
   text_extract.py    PDF/DOCX/CSV/text extraction
+  ocr.py             free Tesseract OCR for scans and photos
   static/            web app (no build step)
+samples/             sample documents, including scans (regenerate: python scripts/make_samples.py)
 scripts/make_samples.py
 tests/
+Dockerfile, render.yaml
 ```
