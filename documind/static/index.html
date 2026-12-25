@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocuMind AI</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232c5cc5'/><path d='M10 8h8l5 5v11H10z' fill='white'/></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <div class="brand-name">DocuMind AI</div>
+        <div class="brand-sub">Intelligent document processing</div>
+      </div>
+    </div>
+    <nav>
+      <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+      <a href="#/upload" data-nav="upload">Upload</a>
+      <a href="#/documents" data-nav="documents">Documents</a>
+      <a href="#/queues" data-nav="queues">Review queues</a>
+      <a href="#/compare" data-nav="compare">Compare</a>
+      <a href="#/rules" data-nav="rules">Routing rules</a>
+      <a href="#/audit" data-nav="audit">Audit log</a>
+    </nav>
+    <div class="engine" id="engine-badge" data-testid="engine-badge">Connecting…</div>
+  </aside>
+  <main id="app" tabindex="-1"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

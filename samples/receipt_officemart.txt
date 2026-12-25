@@ -1,0 +1,11 @@
+OfficeMart Store #212
+SALES RECEIPT
+Date: 12/05/2026
+Cashier: Dana
+Printer paper 5 8.99 44.95
+Toner cartridge 1 79.00 79.00
+Subtotal: $123.95
+Tax: $9.92
+Total: $133.87
+Paid with: VISA ****4821
+Thank you for your purchase!

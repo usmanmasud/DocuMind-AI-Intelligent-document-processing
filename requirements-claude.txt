@@ -1,0 +1,3 @@
+# Optional: the Claude engine (paid Anthropic API). DocuMind runs fully without it.
+-r requirements.txt
+anthropic>=2.23

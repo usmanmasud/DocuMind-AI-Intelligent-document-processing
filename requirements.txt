@@ -1,0 +1,10 @@
+fastapi>=0.168
+uvicorn[standard]>=0.58
+python-multipart>=0.0.37
+pypdf>=7.4
+python-docx>=1.2
+pydantic>=2.14
+# Free local OCR for scans and photos (also needs the Tesseract program installed)
+pytesseract>=0.3.13
+pypdfium2>=5.16
+pillow>=12.0

@@ -1,0 +1,5 @@
+-r requirements-claude.txt
+pytest>=9.2
+httpx>=0.29
+fpdf2>=2.9
+playwright>=1.66
