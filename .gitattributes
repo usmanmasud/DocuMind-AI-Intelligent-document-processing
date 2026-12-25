@@ -1,2 +1,14 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Binary documents and images must never have line endings converted.
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.docx binary
+*.gif  binary
+*.webp binary
+*.tif  binary
+*.tiff binary
+*.bmp  binary
