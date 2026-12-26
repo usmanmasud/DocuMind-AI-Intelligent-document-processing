@@ -12,3 +12,5 @@
 *.tif  binary
 *.tiff binary
 *.bmp  binary
+*.sh text eol=lf
+Caddyfile text eol=lf

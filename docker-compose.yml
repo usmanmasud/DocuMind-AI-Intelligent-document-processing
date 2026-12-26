@@ -1,0 +1,35 @@
+# DocuMind AI production stack: the app plus Caddy for automatic HTTPS.
+# Used by deploy/setup.sh on a server; settings come from the .env file next to this one.
+services:
+  documind:
+    build: .
+    restart: unless-stopped
+    environment:
+      DOCUMIND_ENGINE: ${DOCUMIND_ENGINE:-rules}
+      DOCUMIND_API_KEY: ${DOCUMIND_API_KEY:-}
+      DOCUMIND_MAX_UPLOAD_MB: ${DOCUMIND_MAX_UPLOAD_MB:-25}
+      PORT: "8000"
+    volumes:
+      - documind-data:/app/data   # database and uploads survive restarts and updates
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - documind
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data           # HTTPS certificates
+      - caddy-config:/config
+
+volumes:
+  documind-data:
+  caddy-data:
+  caddy-config:

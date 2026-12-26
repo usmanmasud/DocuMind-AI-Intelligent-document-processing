@@ -52,29 +52,82 @@ Restart DocuMind. The sidebar should then show **OCR: on**. If Tesseract is inst
 set `TESSERACT_CMD` to the full path of the `tesseract` program. Without Tesseract, scans are sent to the
 manual-review queue with a note explaining why.
 
-## Deploy for free (Render)
+## Deploy for free on Oracle Cloud (always on)
 
-The repository includes a `Dockerfile` (with Tesseract built in) and a `render.yaml` blueprint for
-Render's free tier.
+Oracle Cloud's **Always Free** tier gives you a real server that never sleeps, and its disk is permanent,
+so documents, edits and the audit log are kept. The repository includes everything needed: a `Dockerfile`
+with Tesseract built in, `docker-compose.yml` (DocuMind plus Caddy for automatic HTTPS), and `deploy/setup.sh`,
+which installs it all with one command. You don't need to buy a domain: the setup uses a free
+`<your-ip>.sslip.io` address with a real HTTPS certificate.
 
-1. Put the code on GitHub: create an empty repository at https://github.com/new, then run
-   `git remote add origin https://github.com/<you>/<repo>.git` and `git push -u origin HEAD:main`.
-2. Sign up at https://render.com with your GitHub account (no card needed for the free tier).
-3. In Render choose **New → Blueprint**, pick the repository, and click **Apply**. The first build takes a few minutes.
-4. Open the URL Render gives you (`https://documind-ai-xxxx.onrender.com`).
-5. The blueprint protects the API with a random key. Find `DOCUMIND_API_KEY` under the service's
-   **Environment** tab; the web app asks for it on first visit. To make the demo open to anyone with the link,
-   delete that variable.
+### 1. Create the free server (about 10 minutes, once)
 
-Free-tier limits you should know about:
+1. Sign up at https://www.oracle.com/cloud/free/. Oracle asks for a card to verify your identity; Always Free
+   resources are not charged. Choose your **home region** carefully, because it can't be changed later.
+2. In the Oracle console open **Compute → Instances → Create instance**:
+   - **Image:** Canonical Ubuntu 24.04 (22.04 also works).
+   - **Shape:** *Ampere* `VM.Standard.A1.Flex` with 1 OCPU and 6 GB memory (marked "Always Free-eligible").
+     If Oracle says it is **out of capacity**, try another availability domain, or pick the AMD
+     `VM.Standard.E2.1.Micro` shape instead; DocuMind runs fine in its 1 GB of memory.
+   - **Networking:** keep "Assign a public IPv4 address" ticked.
+   - **SSH keys:** choose "Generate a key pair" and **download the private key**. You need it to log in.
+   - Click **Create** and note the server's **public IP address**.
+3. Open the web ports. Go to **Networking → Virtual cloud networks → (your network) → Security Lists →
+   Default Security List → Add Ingress Rules**, and add two rules with source `0.0.0.0/0`, protocol TCP,
+   destination port `80`, then the same for port `443`.
 
-- **Data is temporary.** Render's free disk is wiped whenever the service restarts, redeploys or goes to sleep,
-  so uploaded documents and edits disappear. The app shows a banner saying so. Use it for demos, not real records.
-- **It sleeps.** After 15 minutes without visitors it spins down; the next visit takes about a minute to wake it.
-- **It's slow at OCR.** The free instance has 0.1 CPU: text documents take a second or two, scanned pages around 30 seconds each.
-- 750 free instance hours a month, which is enough for one service running all month.
+### 2. Install DocuMind on it (one command)
 
-The same image runs anywhere that runs Docker: `docker build -t documind . && docker run -p 8000:8000 documind`.
+Log in from Windows PowerShell, macOS or Linux (replace the key path and IP):
+
+```bash
+ssh -i path/to/ssh-key.key ubuntu@<public-ip>
+```
+
+On the server, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/usmanmasud/DocuMind-AI-Intelligent-document-processing/main/deploy/setup.sh -o setup.sh
+bash setup.sh
+```
+
+**If your GitHub repository is private**, the server needs read access. Create a token at
+https://github.com/settings/personal-access-tokens/new (fine-grained, *Only select repositories* → this repo,
+*Repository permissions → Contents: Read-only*), copy `deploy/setup.sh` to the server
+(`scp -i path/to/ssh-key.key deploy/setup.sh ubuntu@<public-ip>:`), then run:
+
+```bash
+REPO_URL=https://<github-username>:<token>@github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git bash setup.sh
+```
+
+The first build takes 5 to 10 minutes. When it finishes, the script prints your address
+(`https://<ip-with-dashes>.sslip.io`) and an **API key**. Open the address and enter the key when asked.
+Anyone you share the address with also needs the key.
+
+Options: `bash setup.sh --domain docs.example.com` uses your own domain (point its DNS A record at the
+server first); `bash setup.sh --http-only` serves plain HTTP on port 80.
+
+### 3. Day-to-day
+
+| Task | Command (on the server) |
+|---|---|
+| Deploy the latest code from GitHub | `bash /opt/documind/deploy/update.sh` |
+| Back up documents and database | `bash /opt/documind/deploy/backup.sh` (writes a dated `.tar.gz`) |
+| See the API key and address | `sudo cat /opt/documind/.env` |
+| Look at logs | `cd /opt/documind && sudo docker compose logs -f documind` |
+| Restart | `cd /opt/documind && sudo docker compose restart` |
+
+DocuMind restarts automatically if it crashes or the server reboots. Updates keep your data and API key.
+
+Notes:
+
+- Oracle may reclaim Always Free servers that sit almost completely idle for a long time. Check Oracle's
+  current Always Free terms. Upgrading the account to *Pay As You Go* is commonly used to avoid this; it
+  still costs nothing as long as you stay within the Always Free limits.
+- Keep regular backups (`backup.sh`) and copy them off the server, e.g. with `scp`.
+
+The same setup works on any Ubuntu server with Docker, and the image alone runs anywhere:
+`docker build -t documind . && docker run -p 8000:8000 documind`.
 
 ## AI engines
 
@@ -105,7 +158,7 @@ with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The si
 | `DOCUMIND_OCR` | `on` | Set to `off` to disable OCR |
 | `DOCUMIND_OCR_MAX_PAGES` | `20` | Most pages OCR'd per document |
 | `TESSERACT_CMD` | *(auto)* | Path to the `tesseract` program if it isn't found automatically |
-| `DOCUMIND_EPHEMERAL` | *(unset)* | `true` shows a "data is temporary" banner (set by `render.yaml`) |
+| `DOCUMIND_EPHEMERAL` | *(unset)* | `true` shows a "data is temporary" banner, for hosts whose disk is wiped on restart |
 | `DOCUMIND_SAMPLES_DIR` | `./samples` | Documents loaded by **Try with sample documents** |
 | `PORT`, `HOST` | `8000`, `127.0.0.1` | Server address (`run.py`) |
 
@@ -168,5 +221,6 @@ documind/
 samples/             sample documents, including scans (regenerate: python scripts/make_samples.py)
 scripts/make_samples.py
 tests/
-Dockerfile, render.yaml
+Dockerfile, docker-compose.yml
+deploy/              setup.sh (one-command server install), update.sh, backup.sh, Caddyfile
 ```
