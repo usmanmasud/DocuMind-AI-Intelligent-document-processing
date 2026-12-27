@@ -650,7 +650,9 @@ async function renderAudit() {
       const warn = document.createElement("div");
       warn.className = "banner";
       warn.dataset.testid = "ephemeral-banner";
-      warn.textContent = "Demo server: uploaded documents are deleted when the server restarts or goes to sleep. Don't upload sensitive documents.";
+      warn.textContent = state.health.storage_error
+        ? `Saving is not working (${state.health.storage_error}). Changes made now are lost when the server restarts.`
+        : "Demo server: uploaded documents are deleted when the server restarts or goes to sleep. Don't upload sensitive documents.";
       document.body.prepend(warn);
     }
   } catch (e) {

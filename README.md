@@ -52,7 +52,56 @@ Restart DocuMind. The sidebar should then show **OCR: on**. If Tesseract is inst
 set `TESSERACT_CMD` to the full path of the `tesseract` program. Without Tesseract, scans are sent to the
 manual-review queue with a note explaining why.
 
-## Deploy for free on Google Cloud (always on)
+## Deploy for free on Hugging Face (no card needed)
+
+Hugging Face Spaces host the app for free with HTTPS, and need no credit card. Scan reading (OCR) works there.
+A free Space goes to sleep after 48 hours without visitors and wakes up by itself, in about a minute, when
+someone opens it. Its disk is wiped on every restart, so DocuMind saves its database and uploaded files to a
+**private Hugging Face dataset** in your account every minute, and restores them when it starts.
+
+### 1. Get a token (once)
+
+1. Sign up at https://huggingface.co/join (free) and confirm your email address.
+2. Open https://huggingface.co/settings/tokens → **Create new token** → type **Write** → create, and copy it.
+
+### 2. Publish (one command, on your own computer)
+
+From this project folder (with the virtual environment active, see Quick start):
+
+```bash
+pip install -r requirements.txt
+python deploy/push_to_hf.py
+```
+
+Paste the token when asked. The script:
+
+- creates the Space `<your-name>/documind`;
+- creates the private dataset `<your-name>/documind-data` for saved data;
+- stores the settings, including a new **API key**;
+- uploads the app.
+
+It prints the app address (`https://<your-name>-documind.hf.space`) and the API key. **Write the key
+down:** the app asks for it on first visit, and anyone you share the address with also needs it.
+Hugging Face then builds the app, which takes 5 to 10 minutes the first time (watch the **Logs** button
+on the Space page).
+
+To deploy changes later, run `python deploy/push_to_hf.py` again: the API key and saved data are kept.
+Use `--new-api-key` to replace the key, or `--private` to make the Space private, so that only you, logged
+in to Hugging Face, can open it.
+
+Notes:
+
+- The Space is public by default, so its **code** can be seen on huggingface.co. Your documents can't: they
+  sit behind the API key and are saved to a private dataset.
+- Saving happens every minute and when the Space shuts down. In a sudden crash, at most the last minute of
+  changes can be lost.
+- If saving stops working (for example, the token was deleted), the app shows a warning banner explaining why.
+  Fix the token and run the publish script again.
+- The token is stored as a Space secret named `DOCUMIND_HF_TOKEN`, which visitors can't see. For tighter
+  security, use a fine-grained token that has write access only to the `documind` Space and the
+  `documind-data` dataset.
+
+## Alternative: Google Cloud free server (always on, needs a card)
 
 Google Cloud's **Free Tier** includes one small `e2-micro` server that never sleeps, with a permanent
 30 GB disk, so documents, edits and the audit log are kept. The repository includes everything needed: a
@@ -159,6 +208,9 @@ with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The si
 | `DOCUMIND_OCR_MAX_PAGES` | `20` | Most pages OCR'd per document |
 | `TESSERACT_CMD` | *(auto)* | Path to the `tesseract` program if it isn't found automatically |
 | `DOCUMIND_EPHEMERAL` | *(unset)* | `true` shows a "data is temporary" banner, for hosts whose disk is wiped on restart |
+| `DOCUMIND_HF_DATASET` | *(unset)* | Private Hugging Face dataset (`user/name`) where data is saved and restored |
+| `DOCUMIND_HF_TOKEN` | `HF_TOKEN` | Write token for that dataset |
+| `DOCUMIND_SYNC_INTERVAL` | `60` | Seconds between saves to the dataset |
 | `DOCUMIND_SAMPLES_DIR` | `./samples` | Documents loaded by **Try with sample documents** |
 | `PORT`, `HOST` | `8000`, `127.0.0.1` | Server address (`run.py`) |
 
@@ -222,5 +274,6 @@ samples/             sample documents, including scans (regenerate: python scrip
 scripts/make_samples.py
 tests/
 Dockerfile, docker-compose.yml
-deploy/              setup.sh (one-command server install), update.sh, backup.sh, Caddyfile
+deploy/              push_to_hf.py (Hugging Face Spaces), setup.sh (one-command server install),
+                     update.sh, backup.sh, Caddyfile
 ```

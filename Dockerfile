@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     DOCUMIND_DATA_DIR=/app/data \
     DOCUMIND_SAMPLES_DIR=/app/samples \
+    HF_HOME=/tmp/hf-home \
     PORT=8000
 
 RUN apt-get update \

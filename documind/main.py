@@ -9,6 +9,7 @@ import logging
 import re
 import secrets
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from .config import Settings
 from .db import Database
 from .ocr import ocr_available, ocr_version
 from .engines import build_engine
+from .persist import HubSync
 from .pipeline import process_document, reevaluate
 from .routing import OPERATORS, route, validate_rule
 from .schemas import DOC_TYPES, coerce_value, doc_type_options, get_doc_type
@@ -74,18 +76,38 @@ def _public(doc: dict[str, Any], full: bool = False) -> dict[str, Any]:
     return {k: v for k, v in doc.items() if k not in LIST_EXCLUDE}
 
 
-def create_app(settings: Settings | None = None, engine: Any = None) -> FastAPI:
+def create_app(settings: Settings | None = None, engine: Any = None, hub: HubSync | None = None) -> FastAPI:
     settings = settings or Settings()
-    settings.ensure_dirs()
-    db = Database(settings.db_path)
-    engine = engine or build_engine(settings)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    settings.ensure_dirs()
+    if hub is None and settings.hf_dataset:
+        if settings.hf_token:
+            hub = HubSync(settings.hf_dataset, settings.hf_token, settings.data_dir, settings.sync_interval)
+        else:
+            logging.getLogger("documind").error("DOCUMIND_HF_DATASET is set but no token: data will not be saved.")
+    if hub is not None and not hub.enabled:
+        hub.restore()  # must run before the database is opened
+    db = Database(settings.db_path)
+    if hub is not None:
+        hub.attach(db)
+    engine = engine or build_engine(settings)
+    saving = hub is not None and hub.enabled
+    ephemeral = settings.ephemeral or (not saving and (settings.on_hf_space or bool(settings.hf_dataset) or hub is not None))
 
-    app = FastAPI(title="DocuMind AI", version=__version__,
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if saving:
+            hub.start()
+        yield
+        if hub is not None:
+            hub.stop()
+
+    app = FastAPI(title="DocuMind AI", version=__version__, lifespan=lifespan,
                   description="Read, extract, validate, classify, compare and route business documents.")
     app.state.db = db
     app.state.engine = engine
     app.state.settings = settings
+    app.state.hub = hub
 
     def require_key(request: Request) -> None:
         if not settings.api_key:
@@ -108,7 +130,9 @@ def create_app(settings: Settings | None = None, engine: Any = None) -> FastAPI:
     def health() -> dict[str, Any]:
         return {"status": "ok", "version": __version__, "engine": engine.name,
                 "auth_required": bool(settings.api_key), "ocr": ocr_available(), "ocr_version": ocr_version(),
-                "ephemeral_storage": settings.ephemeral}
+                "ephemeral_storage": ephemeral,
+                "storage": "huggingface" if saving else ("temporary" if ephemeral else "disk"),
+                "storage_error": hub.last_error if hub is not None else None}
 
     @app.get("/api/doc-types", dependencies=auth)
     def doc_types() -> list[dict[str, Any]]:
