@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install and start DocuMind AI on a fresh Ubuntu server (e.g. an Oracle Cloud Always Free VM).
+# Install and start DocuMind AI on a fresh Ubuntu server (e.g. a Google Cloud free e2-micro VM).
 #
 #   curl -fsSL https://raw.githubusercontent.com/usmanmasud/DocuMind-AI-Intelligent-document-processing/main/deploy/setup.sh -o setup.sh
 #   bash setup.sh                    # HTTPS at https://<your-ip>.sslip.io (free, no domain needed)
@@ -26,13 +26,26 @@ done
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 SUDO=""; [[ $EUID -ne 0 ]] && SUDO="sudo"
 
+# Small free servers (1 GB memory) can run out of memory while building; add 2 GB of swap once.
+MEM_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+if [[ "$MEM_KB" -lt 2000000 ]] && ! $SUDO swapon --show | grep -q .; then
+  say "Adding 2 GB of swap (this server has little memory)"
+  if { $SUDO fallocate -l 2G /swapfile || $SUDO dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none; } &&
+     $SUDO chmod 600 /swapfile && $SUDO mkswap /swapfile >/dev/null && $SUDO swapon /swapfile; then
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | $SUDO tee -a /etc/fstab >/dev/null
+  else
+    echo "Could not add swap; continuing without it." >&2
+    $SUDO rm -f /swapfile
+  fi
+fi
+
 say "Installing Docker, Git and firewall tools"
 $SUDO apt-get update -qq
 $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-compose-v2 git curl openssl iptables-persistent >/dev/null
 $SUDO systemctl enable --now docker >/dev/null
 
 say "Opening ports 80 and 443 in the server's firewall"
-# Oracle's Ubuntu images block everything except SSH with iptables; add rules ahead of the REJECT rule.
+# Some providers' Ubuntu images (e.g. Oracle) block everything except SSH with iptables; allow the web ports.
 for port in 80 443; do
   if ! $SUDO iptables -C INPUT -p tcp --dport "$port" -m conntrack --ctstate NEW -j ACCEPT 2>/dev/null; then
     $SUDO iptables -I INPUT -p tcp --dport "$port" -m conntrack --ctstate NEW -j ACCEPT
@@ -100,8 +113,8 @@ DocuMind AI is running.
   Address : $URL
   API key : $API_KEY     (the web app asks for it on first visit)
 
-If the address doesn't load, check that ports 80 and 443 are open in Oracle's
-Security List for this server (see README, "Deploy for free on Oracle Cloud").
+If the address doesn't load, check that the provider's firewall allows ports 80 and 443
+(Google Cloud: tick "Allow HTTP traffic" and "Allow HTTPS traffic" on the VM; see README).
 HTTPS certificates can take a minute to be issued after the first start.
 
 Update later:  bash $APP_DIR/deploy/update.sh

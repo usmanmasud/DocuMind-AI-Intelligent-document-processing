@@ -52,55 +52,50 @@ Restart DocuMind. The sidebar should then show **OCR: on**. If Tesseract is inst
 set `TESSERACT_CMD` to the full path of the `tesseract` program. Without Tesseract, scans are sent to the
 manual-review queue with a note explaining why.
 
-## Deploy for free on Oracle Cloud (always on)
+## Deploy for free on Google Cloud (always on)
 
-Oracle Cloud's **Always Free** tier gives you a real server that never sleeps, and its disk is permanent,
-so documents, edits and the audit log are kept. The repository includes everything needed: a `Dockerfile`
-with Tesseract built in, `docker-compose.yml` (DocuMind plus Caddy for automatic HTTPS), and `deploy/setup.sh`,
-which installs it all with one command. You don't need to buy a domain: the setup uses a free
-`<your-ip>.sslip.io` address with a real HTTPS certificate.
+Google Cloud's **Free Tier** includes one small `e2-micro` server that never sleeps, with a permanent
+30 GB disk, so documents, edits and the audit log are kept. The repository includes everything needed: a
+`Dockerfile` with Tesseract built in, `docker-compose.yml` (DocuMind plus Caddy for automatic HTTPS), and
+`deploy/setup.sh`, which installs it all with one command. You don't need to buy a domain: the setup uses a
+free `<your-ip>.sslip.io` address with a real HTTPS certificate.
 
 ### 1. Create the free server (about 10 minutes, once)
 
-1. Sign up at https://www.oracle.com/cloud/free/. Oracle asks for a card to verify your identity; Always Free
-   resources are not charged. Choose your **home region** carefully, because it can't be changed later.
-2. In the Oracle console open **Compute → Instances → Create instance**:
-   - **Image:** Canonical Ubuntu 24.04 (22.04 also works).
-   - **Shape:** *Ampere* `VM.Standard.A1.Flex` with 1 OCPU and 6 GB memory (marked "Always Free-eligible").
-     If Oracle says it is **out of capacity**, try another availability domain, or pick the AMD
-     `VM.Standard.E2.1.Micro` shape instead; DocuMind runs fine in its 1 GB of memory.
-   - **Networking:** keep "Assign a public IPv4 address" ticked.
-   - **SSH keys:** choose "Generate a key pair" and **download the private key**. You need it to log in.
-   - Click **Create** and note the server's **public IP address**.
-3. Open the web ports. Go to **Networking → Virtual cloud networks → (your network) → Security Lists →
-   Default Security List → Add Ingress Rules**, and add two rules with source `0.0.0.0/0`, protocol TCP,
-   destination port `80`, then the same for port `443`.
+1. Sign up at https://cloud.google.com/free. Google asks for a card to verify your identity.
+   The free server is not charged as long as you stay within the limits below.
+2. Open **Compute Engine → VM instances** (click **Enable** if asked), then **Create instance**, and set
+   exactly these. Anything else can cost money:
+   - **Region:** `us-central1` (Iowa), `us-west1` (Oregon) or `us-east1` (South Carolina). Only these three are free.
+   - **Machine type:** series **E2**, type **`e2-micro`** (2 vCPU, 1 GB memory).
+   - **Boot disk → Change:** **Ubuntu 24.04 LTS** (x86/64), disk type **Standard persistent disk**
+     (not "Balanced", which is charged), size **30 GB**.
+   - **Firewall:** tick **Allow HTTP traffic** and **Allow HTTPS traffic**.
+   - Click **Create** and note the server's **External IP**.
+3. Recommended: in **Billing → Budgets & alerts**, create a budget of $1 so Google emails you if anything
+   ever starts costing money.
 
 ### 2. Install DocuMind on it (one command)
 
-Log in from Windows PowerShell, macOS or Linux (replace the key path and IP):
-
-```bash
-ssh -i path/to/ssh-key.key ubuntu@<public-ip>
-```
-
-On the server, run:
+In the VM list, click **SSH** next to your server. A terminal opens in your browser; no key files needed.
+Run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/usmanmasud/DocuMind-AI-Intelligent-document-processing/main/deploy/setup.sh -o setup.sh
 bash setup.sh
 ```
 
-**If your GitHub repository is private**, the server needs read access. Create a token at
-https://github.com/settings/personal-access-tokens/new (fine-grained, *Only select repositories* → this repo,
-*Repository permissions → Contents: Read-only*), copy `deploy/setup.sh` to the server
-(`scp -i path/to/ssh-key.key deploy/setup.sh ubuntu@<public-ip>:`), then run:
+**If your GitHub repository is private**, the command above fails with `404`, because the server needs
+read access. Create a token at https://github.com/settings/personal-access-tokens/new (fine-grained,
+*Only select repositories* → this repo, *Repository permissions → Contents: Read-only*), then run this
+instead (replace `<github-username>` and `<token>`):
 
 ```bash
-REPO_URL=https://<github-username>:<token>@github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git bash setup.sh
+export REPO_URL=https://<github-username>:<token>@github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git
+git clone -q "$REPO_URL" documind-src && bash documind-src/deploy/setup.sh
 ```
 
-The first build takes 5 to 10 minutes. When it finishes, the script prints your address
+The first build takes 10 to 15 minutes on the small server. When it finishes, the script prints your address
 (`https://<ip-with-dashes>.sslip.io`) and an **API key**. Open the address and enter the key when asked.
 Anyone you share the address with also needs the key.
 
@@ -121,10 +116,15 @@ DocuMind restarts automatically if it crashes or the server reboots. Updates kee
 
 Notes:
 
-- Oracle may reclaim Always Free servers that sit almost completely idle for a long time. Check Oracle's
-  current Always Free terms. Upgrading the account to *Pay As You Go* is commonly used to avoid this; it
-  still costs nothing as long as you stay within the Always Free limits.
-- Keep regular backups (`backup.sh`) and copy them off the server, e.g. with `scp`.
+- Free-tier terms change from time to time. Check https://cloud.google.com/free/docs/free-cloud-features
+  before creating the server, and look at **Billing** after a few days to confirm the charge is $0.
+- The free outbound traffic allowance is small (about 1 GB a month). That is plenty for a team uploading and
+  reviewing documents, but not for serving large files to many people.
+- If you **stop** the server and start it again, Google may give it a new IP address, which changes the
+  sslip.io address. Run `bash /opt/documind/deploy/setup.sh` again to switch to the new address (data and
+  API key are kept). Restarting with **Reset** or a normal reboot keeps the address.
+- Keep regular backups (`backup.sh`). To download one, use the SSH window's **Download file** button
+  (gear or upload/download icon at the top) and enter the backup's full path.
 
 The same setup works on any Ubuntu server with Docker, and the image alone runs anywhere:
 `docker build -t documind . && docker run -p 8000:8000 documind`.
