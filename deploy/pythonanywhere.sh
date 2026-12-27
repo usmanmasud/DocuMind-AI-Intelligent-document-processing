@@ -6,7 +6,8 @@
 #
 # Private repository: REPO_URL=https://<user>:<token>@github.com/<owner>/<repo>.git bash pa.sh
 # EU accounts:        DOMAIN=<username>.eu.pythonanywhere.com bash pa.sh
-# Safe to run again: it updates the code and keeps your documents, settings and API key.
+# Invite-only:        SIGNUP=invite bash pa.sh   (only the first account can sign up; others need an invite)
+# Safe to run again: it updates the code and keeps your documents and accounts.
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git}"
@@ -22,6 +23,11 @@ say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 say "Fetching DocuMind into $APP_DIR"
 if [[ -d "$APP_DIR/.git" ]]; then
   git -C "$APP_DIR" pull --ff-only -q
+  # Run the freshly pulled copy of this script, not the one bash already started reading.
+  if [[ -z "${DOCUMIND_PA_REEXEC:-}" ]]; then
+    export DOCUMIND_PA_REEXEC=1
+    exec bash "$APP_DIR/deploy/pythonanywhere.sh" "$@"
+  fi
 else
   git clone -q --depth 1 "$REPO_URL" "$APP_DIR"
 fi
@@ -41,16 +47,15 @@ grep -v -i '^huggingface' "$APP_DIR/requirements.txt" > "$APP_DIR/.requirements-
 command -v "$PA" >/dev/null 2>&1 || "$PYTHON" -m pip install -q --user --no-cache-dir --upgrade pythonanywhere
 
 say "Writing settings to $ENV_FILE"
-API_KEY=""
-[[ -f "$ENV_FILE" ]] && API_KEY="$(grep -E '^DOCUMIND_API_KEY=' "$ENV_FILE" | cut -d= -f2- || true)"
-API_KEY="${API_KEY:-$("$VENV/bin/python" -c 'import secrets; print(secrets.token_hex(16))')}"
 mkdir -p "$DATA_DIR"
 umask 077
+# Free accounts have 512 MB in total, so each workspace gets a modest share by default.
 cat > "$ENV_FILE" <<ENV
-DOCUMIND_API_KEY=$API_KEY
 DOCUMIND_ENGINE=rules
 DOCUMIND_DATA_DIR=$DATA_DIR
-DOCUMIND_MAX_UPLOAD_MB=10
+DOCUMIND_MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-10}
+DOCUMIND_SIGNUP=${SIGNUP:-open}
+DOCUMIND_WORKSPACE_QUOTA_MB=${QUOTA_MB:-50}
 ENV
 umask 022
 
@@ -70,14 +75,18 @@ fi
 OCR="no: scanned images go to the manual-review queue"
 command -v tesseract >/dev/null 2>&1 && OCR="yes ($(tesseract --version 2>&1 | head -1))"
 
+USERS="$(cd "$APP_DIR" && DOCUMIND_DATA_DIR="$DATA_DIR" "$VENV/bin/python" -m documind.admin users 2>/dev/null | grep -c @ || true)"
+
 cat <<DONE
 
 DocuMind AI is live.
 
   Address : https://$DOMAIN
-  API key : $API_KEY     (the web app asks for it on first visit)
+  Accounts: ${USERS:-0} so far$( [[ "${USERS:-0}" == 0 ]] && printf '  ->  open the address now and create the first account (you become the owner)')
+  Sign-ups: ${SIGNUP:-open} (re-run with SIGNUP=invite to allow invited people only)
   Reads scans (OCR): $OCR
 
 Your documents are stored in $DATA_DIR and kept permanently.
 Update after pushing new code to GitHub:  bash $APP_DIR/deploy/pythonanywhere.sh
+Forgot the owner password?  cd $APP_DIR && DOCUMIND_DATA_DIR=$DATA_DIR $VENV/bin/python -m documind.admin reset-link you@example.com --base https://$DOMAIN
 DONE

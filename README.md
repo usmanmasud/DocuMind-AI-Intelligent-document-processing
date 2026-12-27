@@ -4,6 +4,9 @@ DocuMind reads business documents, works out what they are, extracts the data th
 against business rules, and routes each document to the right work queue. Reviewers then correct,
 approve or reject documents in a web app, with every action recorded in an audit log.
 
+It is a multi-user web service: each company signs up for its own private **workspace**, invites its
+team with a role (owner, admin, reviewer or viewer), and can connect other systems with API keys.
+
 Built for teams that process invoices, contracts, claims, statements and forms by hand: banks,
 insurers, law firms and government contractors.
 
@@ -19,7 +22,25 @@ insurers, law firms and government contractors.
 | **Compare** | Field-by-field and redlined text comparison, e.g. contract v1 against v2. Invoice ↔ purchase-order matching on PO number, vendor and amount. |
 | **Review** | Edit fields, reclassify, re-validate, approve (approving over errors needs a comment) or reject (needs a reason). |
 | **Export** | Per-document JSON or CSV, and a CSV of the whole document list. |
-| **Audit** | Upload, processing, every field change (before and after values), approvals, rejections and rule changes. |
+| **Audit** | Sign-ins, uploads, processing, every field change (before and after values), approvals, rejections, team and rule changes, each with the person's name. |
+| **Accounts** | Sign-up and sign-in; private workspaces per company; invite links; roles; admin-issued password-reset links (no email server needed); per-workspace API keys and storage limits. |
+
+### Accounts and roles
+
+| Role | Can |
+|---|---|
+| Owner | Everything, including managing admins and other owners. Whoever creates the workspace. |
+| Admin | Invite and manage teammates, edit routing rules, create API keys, delete documents. |
+| Reviewer | Upload, correct, approve and reject documents; compare and export. |
+| Viewer | Read-only access to documents, queues and reports; export. |
+
+There is no email server, so invitations and password resets are **links** an admin copies and sends
+(the app offers *Send by email* and *Send on WhatsApp* buttons). If the owner forgets their own password,
+run on the server: `python -m documind.admin reset-link owner@example.com --base https://your-site`.
+
+Security: passwords are hashed with scrypt; sessions are HttpOnly, SameSite cookies stored only as hashes;
+sign-in attempts are rate-limited; requests from other sites are refused; every query is scoped to the
+caller's workspace.
 
 ## Costs nothing to run
 
@@ -97,16 +118,22 @@ git clone -q --depth 1 "$REPO_URL" ~/documind && bash ~/documind/deploy/pythonan
 On an EU account (`eu.pythonanywhere.com`), put `DOMAIN=<username>.eu.pythonanywhere.com` in front of
 `bash`.
 
-The setup takes a few minutes, then prints your address and an **API key**. Open the address and enter
-the key when asked. Anyone you share the address with also needs the key.
+The setup takes a few minutes, then prints your address. **Open it straight away and create the first
+account**: you become the owner of the first workspace (it also takes over any documents uploaded before
+accounts existed). Then invite your team from the **Team** page.
+
+Anyone can create their own workspace from the home page. To allow invited people only, run the setup
+with `SIGNUP=invite` in front of `bash`. Each workspace may store 50 MB of files by default
+(`QUOTA_MB=100` changes it), because the free plan has 512 MB in total.
 
 ### 3. Day-to-day
 
 | Task | Command (in a PythonAnywhere Bash console) |
 |---|---|
-| Deploy the latest code from GitHub | `bash ~/documind/deploy/pythonanywhere.sh` |
+| Deploy the latest code from GitHub | `cd ~/documind && git pull && bash deploy/pythonanywhere.sh` |
 | Restart the website | `pa website reload --domain $USER.pythonanywhere.com` |
-| See the API key | `cat ~/.documind.env` |
+| List accounts | `cd ~/documind && DOCUMIND_DATA_DIR=~/documind-data ~/.virtualenvs/documind/bin/python -m documind.admin users` |
+| Owner forgot their password | `cd ~/documind && DOCUMIND_DATA_DIR=~/documind-data ~/.virtualenvs/documind/bin/python -m documind.admin reset-link you@example.com --base https://$USER.pythonanywhere.com` |
 | Back up documents and database | `tar czf ~/documind-backup.tar.gz -C ~ documind-data`, then download it from the **Files** tab |
 
 Notes:
@@ -163,8 +190,7 @@ git clone -q "$REPO_URL" documind-src && bash documind-src/deploy/setup.sh
 ```
 
 The first build takes 10 to 15 minutes on the small server. When it finishes, the script prints your address
-(`https://<ip-with-dashes>.sslip.io`) and an **API key**. Open the address and enter the key when asked.
-Anyone you share the address with also needs the key.
+(`https://<ip-with-dashes>.sslip.io`). Open it and create the first account.
 
 Options: `bash setup.sh --domain docs.example.com` uses your own domain (point its DNS A record at the
 server first); `bash setup.sh --http-only` serves plain HTTP on port 80.
@@ -175,11 +201,11 @@ server first); `bash setup.sh --http-only` serves plain HTTP on port 80.
 |---|---|
 | Deploy the latest code from GitHub | `bash /opt/documind/deploy/update.sh` |
 | Back up documents and database | `bash /opt/documind/deploy/backup.sh` (writes a dated `.tar.gz`) |
-| See the API key and address | `sudo cat /opt/documind/.env` |
+| See the settings and address | `sudo cat /opt/documind/.env` |
 | Look at logs | `cd /opt/documind && sudo docker compose logs -f documind` |
 | Restart | `cd /opt/documind && sudo docker compose restart` |
 
-DocuMind restarts automatically if it crashes or the server reboots. Updates keep your data and API key.
+DocuMind restarts automatically if it crashes or the server reboots. Updates keep your data and accounts.
 
 Notes:
 
@@ -189,7 +215,7 @@ Notes:
   reviewing documents, but not for serving large files to many people.
 - If you **stop** the server and start it again, Google may give it a new IP address, which changes the
   sslip.io address. Run `bash /opt/documind/deploy/setup.sh` again to switch to the new address (data and
-  API key are kept). Restarting with **Reset** or a normal reboot keeps the address.
+  accounts are kept). Restarting with **Reset** or a normal reboot keeps the address.
 - Keep regular backups (`backup.sh`). To download one, use the SSH window's **Download file** button
   (gear or upload/download icon at the top) and enter the backup's full path.
 
@@ -220,7 +246,9 @@ with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The si
 | `DOCUMIND_MODEL` | `claude-opus-5-5` | Claude model ID |
 | `DOCUMIND_EFFORT` | `medium` | Claude effort: `low`, `medium`, `high`, `xhigh`, `max` |
 | `DOCUMIND_DATA_DIR` | `./data` | SQLite database and stored uploads |
-| `DOCUMIND_API_KEY` | *(unset)* | If set, every `/api` route except `/api/health` requires header `X-API-Key`. The web app prompts for it. |
+| `DOCUMIND_SIGNUP` | `open` | `open`: anyone can create a workspace. `invite`: only the first account; everyone else needs an invite |
+| `DOCUMIND_WORKSPACE_QUOTA_MB` | `200` | File storage each workspace may use |
+| `DOCUMIND_SESSION_DAYS` | `30` | How long a sign-in lasts |
 | `DOCUMIND_MAX_UPLOAD_MB` | `25` | Per-file upload limit |
 | `DOCUMIND_OCR` | `on` | Set to `off` to disable OCR |
 | `DOCUMIND_OCR_MAX_PAGES` | `20` | Most pages OCR'd per document |
@@ -234,21 +262,30 @@ with `ant auth login` and start the server with `DOCUMIND_ENGINE=claude`. The si
 
 ## API overview
 
+Every route except `/api/health`, `/api/doc-types` and `/api/roles` needs a signed-in session (the web
+app) or a workspace API key in the `X-API-Key` header (create one under **Settings**; keys have Reviewer
+permissions). Interactive reference: `/docs`.
+
 ```
 POST   /api/documents                  upload one or more files (multipart field "files"); processed in the background
 GET    /api/documents                  list; filters: status, queue, doc_type, q, limit, offset
 GET    /api/documents/{id}             full record: text, fields, confidence, validation, queue
-PATCH  /api/documents/{id}             {"doc_type"?, "fields"?, "actor"?} — re-validates and re-routes
-POST   /api/documents/{id}/approve     {"actor", "comment"}
-POST   /api/documents/{id}/reject      {"actor", "comment"}  (comment required)
+PATCH  /api/documents/{id}             {"doc_type"?, "fields"?}: re-validates and re-routes
+POST   /api/documents/{id}/approve     {"comment"}  (required when checks failed)
+POST   /api/documents/{id}/reject      {"comment"}  (required)
 POST   /api/documents/{id}/reprocess
 GET    /api/documents/{id}/file        original file
 GET    /api/documents/{id}/export      ?format=json|csv
 GET    /api/documents/{id}/audit
-DELETE /api/documents/{id}
+DELETE /api/documents/{id}             admins only
 POST   /api/compare                    {"a": id, "b": id}
-GET    /api/queues | /api/stats | /api/audit | /api/export.csv | /api/doc-types
+GET    /api/queues | /api/stats | /api/audit | /api/export.csv
 GET    /api/rules   POST /api/rules   PUT/DELETE /api/rules/{id}   POST /api/rules/test (dry run)
+
+POST   /api/auth/signup | /api/auth/login | /api/auth/logout      GET/PATCH /api/me   POST /api/me/password
+GET    /api/team   POST /api/team/invites   PATCH /api/team/members/{id}   POST /api/team/members/{id}/reset-link
+GET/POST /api/links/invite/{token}   GET/POST /api/links/reset/{token}
+PATCH  /api/workspace   GET/POST /api/api-keys   DELETE /api/api-keys/{id}
 ```
 
 Routing rule conditions use `field`, `op` and `value`. `field` can be `doc_type`, `confidence`,
@@ -284,7 +321,9 @@ documind/
   validation.py      business-rule checks
   routing.py         rule evaluation and default rules
   compare.py         field/text diff and invoice ↔ PO matching
-  db.py              SQLite persistence and audit log
+  db.py              SQLite: workspaces, users, sessions, documents, rules, audit log
+  auth.py            password hashing, tokens, roles, rate limiting
+  admin.py           server-side commands (list accounts, owner password-reset link)
   text_extract.py    PDF/DOCX/CSV/text extraction
   ocr.py             free Tesseract OCR for scans and photos
   static/            web app (no build step)

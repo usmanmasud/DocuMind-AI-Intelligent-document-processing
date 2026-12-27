@@ -18,8 +18,11 @@ class Settings:
     engine: str = field(default_factory=lambda: _env("DOCUMIND_ENGINE", "auto").lower())
     model: str = field(default_factory=lambda: _env("DOCUMIND_MODEL", "claude-opus-5-5"))
     effort: str = field(default_factory=lambda: _env("DOCUMIND_EFFORT", "medium"))
-    # Optional shared API key protecting the /api routes (header: X-API-Key).
-    api_key: str = field(default_factory=lambda: _env("DOCUMIND_API_KEY"))
+    # "open": anyone can create a workspace. "invite": only the first account; everyone else needs an invite.
+    signup: str = field(default_factory=lambda: _env("DOCUMIND_SIGNUP", "open").lower())
+    # Storage each workspace may use for uploaded files.
+    workspace_quota_mb: int = field(default_factory=lambda: int(_env("DOCUMIND_WORKSPACE_QUOTA_MB", "200")))
+    session_days: int = field(default_factory=lambda: int(_env("DOCUMIND_SESSION_DAYS", "30")))
     max_upload_mb: int = field(default_factory=lambda: int(_env("DOCUMIND_MAX_UPLOAD_MB", "25")))
     # Set on hosts whose disk is wiped on restart (e.g. free tiers): the UI then warns users.
     ephemeral: bool = field(default_factory=lambda: _env("DOCUMIND_EPHEMERAL", "").lower() in {"1", "true", "yes"})

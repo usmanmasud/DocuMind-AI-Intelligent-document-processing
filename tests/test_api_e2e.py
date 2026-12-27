@@ -35,8 +35,8 @@ def upload_all(client, samples):
 
 def test_health_and_static(client):
     h = client.get("/api/health").json()
-    assert h["status"] == "ok" and h["engine"] == "rules" and h["auth_required"] is False
-    assert isinstance(h["ocr"], bool) and h["ephemeral_storage"] is False
+    assert h["status"] == "ok" and h["engine"] == "rules"
+    assert isinstance(h["ocr"], bool) and h["ephemeral_storage"] is False and h["signup_open"] is True
     page = client.get("/")
     assert page.status_code == 200 and "DocuMind AI" in page.text
     assert client.get("/static/app.js").status_code == 200
@@ -88,7 +88,7 @@ def test_review_edit_fixes_validation_and_reroutes(client, samples):
         "due_date": "2026-03-12", "total": 1944.0, "po_number": "PO-5000",
         "line_items": [{"description": "Advisory services", "quantity": 10, "unit_price": 150, "amount": 1500},
                        {"description": "Travel expenses", "quantity": 1, "unit_price": 300, "amount": 300}],
-    }, "actor": "alice"}
+    }}
     res = client.patch(f"/api/documents/{doc_id}", json=fix)
     assert res.status_code == 200, res.text
     doc = res.json()
@@ -96,13 +96,13 @@ def test_review_edit_fixes_validation_and_reroutes(client, samples):
     assert doc["queue"] == "accounts-payable" and doc["status"] == "processed"
     assert doc["fields"]["total"] == 1944.0 and doc["confidence"] == 1.0
 
-    res = client.post(f"/api/documents/{doc_id}/approve", json={"actor": "alice", "comment": "Corrected"})
-    assert res.status_code == 200 and res.json()["status"] == "approved" and res.json()["reviewed_by"] == "alice"
+    res = client.post(f"/api/documents/{doc_id}/approve", json={"comment": "Corrected"})
+    assert res.status_code == 200 and res.json()["status"] == "approved" and res.json()["reviewed_by"] == "Ada Owner"
 
     actions = [a["action"] for a in client.get(f"/api/documents/{doc_id}/audit").json()]
     assert actions[:3] == ["approved", "fields_updated", "processed"]
     edit = next(a for a in client.get(f"/api/documents/{doc_id}/audit").json() if a["action"] == "fields_updated")
-    assert edit["actor"] == "alice" and edit["detail"]["total"] == {"from": 2100.0, "to": 1944.0}
+    assert edit["actor"] == "Ada Owner" and edit["detail"]["total"] == {"from": 2100.0, "to": 1944.0}
 
 
 def test_override_approval_and_rejection(client, samples):
@@ -262,20 +262,18 @@ def test_delete(client, samples):
     assert any(a["action"] == "deleted" for a in client.get("/api/audit").json())
 
 
-def test_api_key_protection(settings, samples):
+def test_everything_needs_sign_in(settings):
     from fastapi.testclient import TestClient
 
     from documind.engines import RuleEngine
     from documind.main import create_app
 
-    settings.api_key = "s3cret"
     app = create_app(settings, engine=RuleEngine())
     with TestClient(app) as c:
-        assert c.get("/api/health").json()["auth_required"] is True
-        assert c.get("/api/documents").status_code == 401
-        assert c.get("/api/documents", headers={"X-API-Key": "wrong"}).status_code == 401
-        assert c.get("/api/documents", headers={"X-API-Key": "s3cret"}).status_code == 200
-        assert c.get("/").status_code == 200  # the web app shell itself is public
+        for path in ("/api/documents", "/api/stats", "/api/queues", "/api/rules", "/api/audit", "/api/me", "/api/team"):
+            assert c.get(path).status_code == 401, path
+        assert c.post("/api/samples/load").status_code == 401
+        assert c.get("/").status_code == 200 and c.get("/api/health").status_code == 200
     app.state.db.close()
 
 
@@ -285,12 +283,16 @@ def test_persistence_across_restart(settings, samples):
     from documind.engines import RuleEngine
     from documind.main import create_app
 
+    from conftest import login, signup
+
     app = create_app(settings, engine=RuleEngine())
     with TestClient(app) as c:
+        signup(c)
         did = upload(c, samples / "contract_msa_v1.pdf").json()["documents"][0]["id"]
     app.state.db.close()
     app2 = create_app(settings, engine=RuleEngine())
     with TestClient(app2) as c:
+        login(c)
         doc = c.get(f"/api/documents/{did}").json()
         assert doc["doc_type"] == "contract" and doc["fields"]["governing_law"] == "New York"
         assert len(c.get("/api/rules").json()["rules"]) == 10  # defaults not re-seeded

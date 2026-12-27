@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       DOCUMIND_ENGINE: ${DOCUMIND_ENGINE:-rules}
-      DOCUMIND_API_KEY: ${DOCUMIND_API_KEY:-}
+      DOCUMIND_SIGNUP: ${DOCUMIND_SIGNUP:-open}
       DOCUMIND_MAX_UPLOAD_MB: ${DOCUMIND_MAX_UPLOAD_MB:-25}
       PORT: "8000"
     volumes:

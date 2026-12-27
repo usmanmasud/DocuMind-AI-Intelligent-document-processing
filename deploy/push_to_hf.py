@@ -5,11 +5,11 @@
 
 What it does:
   * creates the Space <you>/documind (Docker) if it doesn't exist,
-  * stores its settings: an API key that protects your data, and your token plus the name of a private
-    dataset (<you>/documind-data) where DocuMind saves documents so they survive restarts,
+  * stores its settings: your token plus the name of a private dataset (<you>/documind-data) where
+    DocuMind saves documents and accounts so they survive restarts,
   * uploads the app. Hugging Face then builds and starts it (about 5 to 10 minutes the first time).
 
-Run it again after changing the code to deploy the update; the API key and saved data are kept.
+Run it again after changing the code to deploy the update; saved data and accounts are kept.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ import argparse
 import getpass
 import os
 import re
-import secrets
 import sys
 import time
 from pathlib import Path
@@ -52,7 +51,7 @@ Intelligent document processing: upload invoices, contracts, claims, statements 
 extracts the key fields, checks them, flags problems and routes each document to the right team queue.
 Runs entirely on free, offline components (rule engine + Tesseract OCR).
 
-The app asks for an API key on first visit.
+Sign up to create your workspace, then invite your team.
 """
 
 
@@ -78,8 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--space", help="Space name, e.g. yourname/documind (default: <you>/documind)")
     ap.add_argument("--dataset", help="private dataset for saved data (default: <you>/documind-data)")
     ap.add_argument("--token", help="Hugging Face token with write access (default: HF_TOKEN or a prompt)")
-    ap.add_argument("--api-key", help="set this API key instead of keeping/generating one")
-    ap.add_argument("--new-api-key", action="store_true", help="generate a fresh API key")
+    ap.add_argument("--invite-only", action="store_true", help="only the first account may sign up; others need an invite")
     ap.add_argument("--private", action="store_true",
                     help="make the Space private (then only you, logged in to Hugging Face, can open it)")
     args = ap.parse_args(argv)
@@ -127,12 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     api.create_repo(space, repo_type="space", space_sdk="docker", private=args.private, exist_ok=True)
     api.create_repo(dataset, repo_type="dataset", private=True, exist_ok=True)
 
-    api_key = args.api_key or (secrets.token_hex(16) if (is_new or args.new_api_key) else None)
-    if api_key:
-        api.add_space_secret(space, "DOCUMIND_API_KEY", api_key, description="Key users enter to open DocuMind")
     api.add_space_secret(space, "DOCUMIND_HF_TOKEN", token, description="Lets DocuMind save data to the dataset")
     api.add_space_variable(space, "DOCUMIND_HF_DATASET", dataset)
     api.add_space_variable(space, "DOCUMIND_ENGINE", "rules")
+    api.add_space_variable(space, "DOCUMIND_SIGNUP", "invite" if args.invite_only else "open")
 
     local = files_to_upload()
     names = {n for n, _ in local} | {"README.md"}
@@ -149,10 +145,8 @@ Done. Hugging Face is now building DocuMind (5 to 10 minutes the first time).
   App address : {space_url(space)}
   Build logs  : https://huggingface.co/spaces/{space}  (the "Logs" button)
   Saved data  : https://huggingface.co/datasets/{dataset}  (private)""")
-    if api_key:
-        print(f"  API key     : {api_key}   <- write this down; enter it when the app asks")
-    else:
-        print("  API key     : unchanged (use --new-api-key to replace it)")
+    if is_new:
+        print("\nWhen it's running, open the address and create the first account: you become the owner.")
     return 0
 
 

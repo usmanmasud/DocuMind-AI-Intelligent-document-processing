@@ -54,7 +54,8 @@ def evaluate(db: Database, doc: dict[str, Any], doc_type: str, confidence: float
     """Validate, check for duplicates and route. Returns the column values to store."""
     issues = validate(doc_type, fields, field_confidence)
     duplicate_of = None
-    exact = db.find_by_sha(doc["sha256"], doc["id"]) if doc.get("sha256") else None
+    ws = doc.get("workspace_id")
+    exact = db.find_by_sha(ws, doc["sha256"], doc["id"]) if doc.get("sha256") else None
     if exact:
         duplicate_of = exact["id"]
         issues.append({"severity": "warning", "code": "duplicate_file",
@@ -62,7 +63,7 @@ def evaluate(db: Database, doc: dict[str, Any], doc_type: str, confidence: float
     else:
         keys = DUPLICATE_KEYS.get(doc_type)
         if keys and fields.get(keys[0]):
-            match = db.find_same_field(doc_type, keys[0], fields[keys[0]], doc["id"])
+            match = db.find_same_field(ws, doc_type, keys[0], fields[keys[0]], doc["id"])
             if match and all(match["fields"].get(k) == fields.get(k) for k in keys):
                 duplicate_of = match["id"]
                 issues.append({"severity": "error", "code": "possible_duplicate",
@@ -71,7 +72,7 @@ def evaluate(db: Database, doc: dict[str, Any], doc_type: str, confidence: float
     vstatus = validation_status(issues)
     context = {"doc_type": doc_type, "confidence": confidence, "validation_status": vstatus, "fields": fields,
                "filename": doc.get("filename"), "duplicate": bool(duplicate_of), "ocr": ocr}
-    queue, rule = route(context, db.list_rules())
+    queue, rule = route(context, db.list_rules(ws))
     return {
         "validation": issues,
         "validation_status": vstatus,
@@ -87,7 +88,8 @@ def process_document(db: Database, engine: Engine, doc_id: str) -> dict[str, Any
     if doc is None:
         return None
     db.update_document(doc_id, status="processing", error=None)
-    db.audit(doc_id, "processing_started", detail={"engine": engine.name})
+    ws = doc.get("workspace_id")
+    db.audit(ws, doc_id, "processing_started", detail={"engine": engine.name})
     path = Path(doc["stored_path"])
     try:
         text, pages = extract_text(path)
@@ -125,14 +127,14 @@ def process_document(db: Database, engine: Engine, doc_id: str) -> dict[str, Any
             processed_at=now(),
             **result,
         )
-        db.audit(doc_id, "processed", detail={
+        db.audit(ws, doc_id, "processed", detail={
             "doc_type": analysis.doc_type, "confidence": analysis.confidence, "queue": result["queue"],
             "validation_status": result["validation_status"], "engine": analysis.engine,
         })
         return updated
     except Exception as e:  # noqa: BLE001 - any failure must leave the document in a visible state
         log.exception("Processing failed for %s", doc_id)
-        db.audit(doc_id, "processing_failed", detail={"error": str(e)})
+        db.audit(ws, doc_id, "processing_failed", detail={"error": str(e)})
         return db.update_document(doc_id, status="failed", error=str(e) or e.__class__.__name__)
 
 

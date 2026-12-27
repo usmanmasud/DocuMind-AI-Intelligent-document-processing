@@ -3,32 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DocuMind AI</title>
+  <title>DocuMind AI · Intelligent document processing</title>
+  <meta name="description" content="DocuMind reads invoices, contracts, claims, statements and receipts, extracts the key data, checks it and routes each document to the right team.">
+  <meta name="theme-color" content="#141a26">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232c5cc5'/><path d='M10 8h8l5 5v11H10z' fill='white'/></svg>">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=2">
 </head>
-<body>
-  <aside class="sidebar">
+<body class="booting">
+  <header class="topbar">
+    <button class="icon-btn" id="menu-toggle" aria-label="Open menu" aria-expanded="false">☰</button>
+    <a class="brand small" href="#/dashboard"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">DocuMind AI</span></a>
+  </header>
+  <aside class="sidebar" id="sidebar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
         <div class="brand-name">DocuMind AI</div>
-        <div class="brand-sub">Intelligent document processing</div>
+        <div class="brand-sub" id="workspace-name" data-testid="workspace-name">&nbsp;</div>
       </div>
     </div>
-    <nav>
+    <nav id="nav">
       <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
-      <a href="#/upload" data-nav="upload">Upload</a>
+      <a href="#/upload" data-nav="upload" data-need="review">Upload</a>
       <a href="#/documents" data-nav="documents">Documents</a>
-      <a href="#/queues" data-nav="queues">Review queues</a>
+      <a href="#/queues" data-nav="queues">Review queues <span class="count" id="review-count" hidden></span></a>
       <a href="#/compare" data-nav="compare">Compare</a>
       <a href="#/rules" data-nav="rules">Routing rules</a>
+      <div class="nav-sep"></div>
+      <a href="#/team" data-nav="team">Team</a>
+      <a href="#/settings" data-nav="settings" data-need="admin">Settings</a>
       <a href="#/audit" data-nav="audit">Audit log</a>
     </nav>
-    <div class="engine" id="engine-badge" data-testid="engine-badge">Connecting…</div>
+    <div class="side-foot">
+      <a class="user-card" href="#/account" data-nav="account" data-testid="user-card">
+        <span class="avatar" id="user-avatar" aria-hidden="true"></span>
+        <span><span class="user-name" id="user-name"></span><span class="user-role" id="user-role"></span></span>
+      </a>
+      <button class="link-btn" id="sign-out" data-testid="sign-out">Sign out</button>
+      <div class="engine" id="engine-badge" data-testid="engine-badge">Connecting…</div>
+    </div>
   </aside>
+  <div class="scrim" id="scrim" hidden></div>
   <main id="app" tabindex="-1"></main>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="/static/app.js"></script>
+  <div id="modal-root"></div>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

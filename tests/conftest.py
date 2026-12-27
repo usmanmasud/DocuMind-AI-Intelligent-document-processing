@@ -28,7 +28,7 @@ def settings(tmp_path) -> Settings:
     s = Settings()
     s.data_dir = tmp_path / "data"
     s.engine = "rules"
-    s.api_key = ""
+    s.signup = "open"
     return s
 
 
@@ -38,8 +38,24 @@ def client(settings):
 
     app = create_app(settings, engine=RuleEngine())
     with TestClient(app) as c:
+        signup(c)
         yield c
     app.state.db.close()
+
+
+PASSWORD = "correct horse battery"
+
+
+def signup(client, name="Ada Owner", email="ada@example.com", workspace="Acme Insurance", password=PASSWORD):
+    res = client.post("/api/auth/signup", json={"name": name, "email": email, "workspace": workspace, "password": password})
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def login(client, email="ada@example.com", password=PASSWORD):
+    res = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200, res.text
+    return res.json()
 
 
 def upload(client, *paths: Path):

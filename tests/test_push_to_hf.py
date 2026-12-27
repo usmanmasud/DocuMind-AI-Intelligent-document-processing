@@ -53,8 +53,9 @@ def test_first_deploy_creates_space_dataset_and_settings(monkeypatch, capsys):
     api = run(monkeypatch)
     assert ("Ada_Lab/documind", "space", "docker", False) in api.repos
     assert ("Ada_Lab/documind-data", "dataset", None, True) in api.repos
-    assert len(api.secrets["DOCUMIND_API_KEY"]) == 32 and api.secrets["DOCUMIND_HF_TOKEN"] == "hf_secret"
-    assert api.variables == {"DOCUMIND_HF_DATASET": "Ada_Lab/documind-data", "DOCUMIND_ENGINE": "rules"}
+    assert api.secrets == {"DOCUMIND_HF_TOKEN": "hf_secret"}
+    assert api.variables == {"DOCUMIND_HF_DATASET": "Ada_Lab/documind-data", "DOCUMIND_ENGINE": "rules",
+                             "DOCUMIND_SIGNUP": "open"}
 
     (space, ops), = api.commits
     added = {op.path_in_repo: op for op in ops if type(op).__name__ == "CommitOperationAdd"}
@@ -70,11 +71,11 @@ def test_first_deploy_creates_space_dataset_and_settings(monkeypatch, capsys):
     assert readme.startswith("---\n") and "sdk: docker" in readme and "app_port: 8000" in readme
 
     out = capsys.readouterr().out
-    assert "https://ada-lab-documind.hf.space" in out and api.secrets["DOCUMIND_API_KEY"] in out
+    assert "https://ada-lab-documind.hf.space" in out and "create the first account" in out
 
 
-def test_update_keeps_the_api_key(monkeypatch, capsys):
+def test_update_and_invite_only(monkeypatch, capsys):
     FakeApi.existing = {"Ada_Lab/documind"}
     api = run(monkeypatch)
-    assert "DOCUMIND_API_KEY" not in api.secrets and "unchanged" in capsys.readouterr().out
-    assert run(monkeypatch, "--new-api-key").secrets["DOCUMIND_API_KEY"]
+    assert "create the first account" not in capsys.readouterr().out
+    assert run(monkeypatch, "--invite-only").variables["DOCUMIND_SIGNUP"] == "invite"

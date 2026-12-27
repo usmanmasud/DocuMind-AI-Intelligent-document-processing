@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import upload
+from conftest import login, signup, upload
 from documind.engines import RuleEngine
 from documind.main import create_app
 from documind.persist import HubSync
@@ -60,6 +60,7 @@ def test_data_survives_a_wiped_disk(settings, samples):
     app, hub = make_app(settings, remote)
     assert remote.private is True
     with TestClient(app) as client:
+        signup(client)
         assert client.get("/api/health").json()["storage"] == "huggingface"
         doc_id = upload(client, samples / "invoice_acme_INV-2041.pdf").json()["documents"][0]["id"]
         client.patch(f"/api/documents/{doc_id}", json={"fields": {"vendor_name": "Acme Edited"}})
@@ -73,6 +74,7 @@ def test_data_survives_a_wiped_disk(settings, samples):
     shutil.rmtree(settings.data_dir)
     app2, hub2 = make_app(settings, remote)
     with TestClient(app2) as client:
+        login(client)
         doc = client.get(f"/api/documents/{doc_id}").json()
         assert doc["fields"]["vendor_name"] == "Acme Edited"
         original = client.get(f"/api/documents/{doc_id}/file")
@@ -92,6 +94,7 @@ def test_shutdown_saves_pending_changes(settings, samples):
     remote = FakeHub()
     app, _ = make_app(settings, remote)
     with TestClient(app) as client:  # leaving the block runs the app's shutdown
+        signup(client)
         upload(client, samples / "receipt_officemart.txt")
         assert remote.commits == 0  # the timer has not fired yet
     app.state.db.close()
@@ -109,6 +112,7 @@ def test_failed_restore_never_overwrites_saved_data(settings, samples, monkeypat
         health = client.get("/api/health").json()
         assert health["ephemeral_storage"] is True and health["storage"] == "temporary"
         assert "restore failed" in health["storage_error"]
+        signup(client)
         upload(client, samples / "receipt_officemart.txt")
         remote.fail = False
         assert hub.sync() is False
@@ -120,6 +124,7 @@ def test_failed_save_is_retried(settings, samples):
     remote = FakeHub()
     app, hub = make_app(settings, remote)
     with TestClient(app) as client:
+        signup(client)
         upload(client, samples / "receipt_officemart.txt")
         remote.fail = True
         assert hub.sync() is False and "save failed" in hub.last_error

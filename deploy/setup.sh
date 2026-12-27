@@ -6,7 +6,7 @@
 #   bash setup.sh --domain docs.example.com   # HTTPS on your own domain (point its DNS at the server first)
 #   bash setup.sh --http-only        # plain HTTP on port 80
 #
-# Safe to run again: it updates the code and keeps your data, settings and API key.
+# Safe to run again: it updates the code and keeps your data and accounts. SIGNUP=invite allows invited people only.
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git}"
@@ -63,11 +63,6 @@ cd "$APP_DIR"
 
 say "Writing settings"
 ENV_FILE="$APP_DIR/.env"
-if [[ -f "$ENV_FILE" ]]; then
-  # Keep the existing API key so users don't have to re-enter it.
-  API_KEY="$(grep -E '^DOCUMIND_API_KEY=' "$ENV_FILE" | cut -d= -f2- || true)"
-fi
-API_KEY="${API_KEY:-$(openssl rand -hex 16)}"
 
 PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org || true)"
 if [[ -n "$DOMAIN" ]]; then
@@ -83,9 +78,9 @@ else
 fi
 
 $SUDO tee "$ENV_FILE" >/dev/null <<ENV
-DOCUMIND_API_KEY=$API_KEY
 SITE_ADDRESS=$SITE_ADDRESS
 DOCUMIND_ENGINE=rules
+DOCUMIND_SIGNUP=${SIGNUP:-open}
 ENV
 $SUDO chmod 600 "$ENV_FILE"
 
@@ -111,7 +106,7 @@ cat <<DONE
 DocuMind AI is running.
 
   Address : $URL
-  API key : $API_KEY     (the web app asks for it on first visit)
+  Next    : open the address and create the first account (you become the owner)
 
 If the address doesn't load, check that the provider's firewall allows ports 80 and 443
 (Google Cloud: tick "Allow HTTP traffic" and "Allow HTTPS traffic" on the VM; see README).
