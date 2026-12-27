@@ -25,6 +25,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE = ["Dockerfile", "requirements.txt", "run.py", "documind", "samples"]
 SKIP_PARTS = {"__pycache__", ".pytest_cache"}
+TEXT_SUFFIXES = {"", ".py", ".txt", ".md", ".html", ".js", ".css", ".csv", ".json", ".sh", ".yml", ".yaml"}
+
+
+def upload_content(path: Path) -> bytes | str:
+    """Text files are sent with Linux line endings (a Windows checkout may have converted them)."""
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        return path.read_bytes().replace(b"\r\n", b"\n")
+    return str(path)
 
 SPACE_README = """---
 title: DocuMind AI
@@ -108,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
 
     local = files_to_upload()
     names = {n for n, _ in local} | {"README.md"}
-    ops = [CommitOperationAdd(n, str(p)) for n, p in local]
+    ops = [CommitOperationAdd(n, upload_content(p)) for n, p in local]
     ops.append(CommitOperationAdd("README.md", SPACE_README.encode("utf-8")))
     stale = [f for f in api.list_repo_files(space, repo_type="space") if f not in names and f != ".gitattributes"]
     ops += [CommitOperationDelete(f) for f in stale]

@@ -64,6 +64,8 @@ def test_first_deploy_creates_space_dataset_and_settings(monkeypatch, capsys):
     assert any(p.startswith("samples/") for p in added)
     assert not any("__pycache__" in p or p.startswith(("tests/", "data/", ".venv/")) for p in added)
     assert deleted == {"old_file.py"}
+    assert b"\r\n" not in added["Dockerfile"].path_or_fileobj
+    assert isinstance(next(op for p, op in added.items() if p.endswith(".png")).path_or_fileobj, str)
     readme = added["README.md"].path_or_fileobj.decode()
     assert readme.startswith("---\n") and "sdk: docker" in readme and "app_port: 8000" in readme
 
