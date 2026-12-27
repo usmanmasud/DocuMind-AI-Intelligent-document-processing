@@ -20,6 +20,7 @@ import os
 import re
 import secrets
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,7 +99,26 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     api = HfApi(token=token)
-    user = api.whoami()["name"]
+    user = None
+    for attempt in range(1, 4):
+        try:
+            user = api.whoami()["name"]
+            break
+        except Exception as exc:
+            text = str(exc)
+            if "401" in text or "Invalid user token" in text:
+                print("Hugging Face rejected the token. Create a new one of type Write and try again.",
+                      file=sys.stderr)
+                return 1
+            print(f"Could not reach huggingface.co (attempt {attempt}/3): {text.splitlines()[0][:150]}",
+                  file=sys.stderr)
+            if attempt < 3:
+                time.sleep(5)
+    if user is None:
+        print("\nCheck your internet connection: open https://huggingface.co in a browser. If you use a VPN,"
+              "\nproxy or a firewall/antivirus that blocks Python, turn it off or allow Python, then run"
+              "\nthis script again.", file=sys.stderr)
+        return 1
     space = args.space or f"{user}/documind"
     dataset = args.dataset or f"{user}/documind-data"
 
