@@ -52,54 +52,72 @@ Restart DocuMind. The sidebar should then show **OCR: on**. If Tesseract is inst
 set `TESSERACT_CMD` to the full path of the `tesseract` program. Without Tesseract, scans are sent to the
 manual-review queue with a note explaining why.
 
-## Deploy for free on Hugging Face (no card needed)
+## Deploy for free on PythonAnywhere (no card, always on)
 
-Hugging Face Spaces host the app for free with HTTPS, and need no credit card. Scan reading (OCR) works there.
-A free Space goes to sleep after 48 hours without visitors and wakes up by itself, in about a minute, when
-someone opens it. Its disk is wiped on every restart, so DocuMind saves its database and uploaded files to a
-**private Hugging Face dataset** in your account every minute, and restores them when it starts.
+PythonAnywhere's free **Beginner** plan needs no credit card. It gives you one website at
+`https://<username>.pythonanywhere.com` that doesn't go to sleep, and 512 MB of permanent storage
+(DocuMind uses about 110 MB, which leaves roughly 400 MB for documents). `deploy/pythonanywhere.sh` sets
+it all up with one command.
 
-### 1. Get a token (once)
+Things to know first:
 
-1. Sign up at https://huggingface.co/join (free) and confirm your email address.
-2. Open https://huggingface.co/settings/tokens → **Create new token** → type **Write** → create, and copy it.
+- PythonAnywhere runs FastAPI apps such as DocuMind as an **experimental** feature. It works today, but
+  PythonAnywhere may change how it works, or its free terms.
+- Free accounts may not have the Tesseract OCR program. If yours doesn't, the setup says so: scanned images
+  and image-only PDFs go to the manual-review queue, while normal PDFs, Word, CSV and text files work fully.
+- Uploads are limited to 10 MB per file to protect the free storage. Change `DOCUMIND_MAX_UPLOAD_MB` in
+  `~/.documind.env` and run the setup again if you need more.
 
-### 2. Publish (one command, on your own computer)
+### 1. Create the account (once)
 
-From this project folder (with the virtual environment active, see Quick start):
+1. Sign up at https://www.pythonanywhere.com/registration/register/beginner/ . Your username becomes your
+   web address.
+2. Open **Account → API token** and click **Create a new API token**. The setup needs it to publish the
+   website; you don't need to copy it.
+
+### 2. Install DocuMind (one command)
+
+Open **Consoles → Bash** and run:
 
 ```bash
-pip install -r requirements.txt
-python deploy/push_to_hf.py
+curl -fsSL https://raw.githubusercontent.com/usmanmasud/DocuMind-AI-Intelligent-document-processing/main/deploy/pythonanywhere.sh -o pa.sh
+bash pa.sh
 ```
 
-Paste the token when asked. The script:
+**If your GitHub repository is private**, the `curl` line fails with `404`. Create a read-only token at
+https://github.com/settings/personal-access-tokens/new (fine-grained, *Only select repositories* → this repo,
+*Repository permissions → Contents: Read-only*), then run this instead (replace `<github-username>` and
+`<token>`):
 
-- creates the Space `<your-name>/documind`;
-- creates the private dataset `<your-name>/documind-data` for saved data;
-- stores the settings, including a new **API key**;
-- uploads the app.
+```bash
+export REPO_URL=https://<github-username>:<token>@github.com/usmanmasud/DocuMind-AI-Intelligent-document-processing.git
+git clone -q --depth 1 "$REPO_URL" ~/documind && bash ~/documind/deploy/pythonanywhere.sh
+```
 
-It prints the app address (`https://<your-name>-documind.hf.space`) and the API key. **Write the key
-down:** the app asks for it on first visit, and anyone you share the address with also needs it.
-Hugging Face then builds the app, which takes 5 to 10 minutes the first time (watch the **Logs** button
-on the Space page).
+On an EU account (`eu.pythonanywhere.com`), put `DOMAIN=<username>.eu.pythonanywhere.com` in front of
+`bash`.
 
-To deploy changes later, run `python deploy/push_to_hf.py` again: the API key and saved data are kept.
-Use `--new-api-key` to replace the key, or `--private` to make the Space private, so that only you, logged
-in to Hugging Face, can open it.
+The setup takes a few minutes, then prints your address and an **API key**. Open the address and enter
+the key when asked. Anyone you share the address with also needs the key.
+
+### 3. Day-to-day
+
+| Task | Command (in a PythonAnywhere Bash console) |
+|---|---|
+| Deploy the latest code from GitHub | `bash ~/documind/deploy/pythonanywhere.sh` |
+| Restart the website | `pa website reload --domain $USER.pythonanywhere.com` |
+| See the API key | `cat ~/.documind.env` |
+| Back up documents and database | `tar czf ~/documind-backup.tar.gz -C ~ documind-data`, then download it from the **Files** tab |
 
 Notes:
 
-- The Space is public by default, so its **code** can be seen on huggingface.co. Your documents can't: they
-  sit behind the API key and are saved to a private dataset.
-- Saving happens every minute and when the Space shuts down. In a sudden crash, at most the last minute of
-  changes can be lost.
-- If saving stops working (for example, the token was deleted), the app shows a warning banner explaining why.
-  Fix the token and run the publish script again.
-- The token is stored as a Space secret named `DOCUMIND_HF_TOKEN`, which visitors can't see. For tighter
-  security, use a fine-grained token that has write access only to the `documind` Space and the
-  `documind-data` dataset.
+- PythonAnywhere asks free users to log in now and then to keep their website running. If they email you
+  that your site will be disabled, log in and follow the link to extend it; your data is kept.
+- Keep a backup now and then, especially before big changes.
+
+Hugging Face Spaces were tried too: running Docker apps on their free hardware now needs a paid PRO
+subscription. If you have PRO, `python deploy/push_to_hf.py` publishes there, with data saved to a private
+dataset (see `documind/persist.py`).
 
 ## Alternative: Google Cloud free server (always on, needs a card)
 
@@ -274,6 +292,7 @@ samples/             sample documents, including scans (regenerate: python scrip
 scripts/make_samples.py
 tests/
 Dockerfile, docker-compose.yml
-deploy/              push_to_hf.py (Hugging Face Spaces), setup.sh (one-command server install),
+deploy/              pythonanywhere.sh + pythonanywhere_app.py (PythonAnywhere), push_to_hf.py (Hugging Face),
+                     setup.sh (one-command server install),
                      update.sh, backup.sh, Caddyfile
 ```
